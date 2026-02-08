@@ -1,0 +1,591 @@
+import React, { useState, useEffect } from 'react';
+import { initializeApp } from 'firebase/app';
+import { getAuth, signInAnonymously, onAuthStateChanged, signInWithCustomToken } from 'firebase/auth';
+import { getFirestore, collection, doc, setDoc, onSnapshot, query, getDoc } from 'firebase/firestore';
+import { 
+  Users, 
+  Calendar, 
+  Save, 
+  ChevronLeft, 
+  ChevronRight, 
+  FileCheck, 
+  BarChart3,
+  Loader2,
+  AlertCircle,
+  UserX,
+  CalendarDays,
+  Sparkles,
+  MessageSquareText,
+  Lightbulb,
+  X,
+  CheckCircle2,
+  Printer,
+  Info
+} from 'lucide-react';
+
+// Firebase configuration
+const firebaseConfig = JSON.parse(__firebase_config);
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+const appId = typeof __app_id !== 'undefined' ? __app_id : 'pbd-bm-thn6-2026';
+const apiKey = ""; 
+
+const STUDENTS = [
+  "ADAM ARIEFF BIN AZHARUDIN", "ADAM MIKHAIL BIN MOHD ZULFADZLI", "AHMAD IZZ ILHAM BIN IBRAHIM",
+  "AISYAH SAFIYA BINTI MOHD BAKRI", "AWFIYA TIHANI BINTI AHMAD FEISAL HASHRAM", "AZRA AMANDA BINTI AZIZUL ARIFFIN",
+  "DELISYA QAIRYNNA BINTI MOHD HASNORIZWANDY", "DURRATUN NASIEHAH BINTI ABD ALI MUSA", "HANI NURHUMAIRAH BINTI HAMBALI",
+  "HUSNA NUR IMAN BINTI MOHD HAFIZ SYAHMI", "IMAN IRDINA SAFIYA BINTI RUSLIZAN", "INSYIRAH SAFIYYAH BINTI ABDUL LATIF",
+  "JASMINE KHALEEDA BINTI KHAIRUL HILMAN", "MOHAMAD DANIEL ASHRAF BIN ABDUL RAHMAN", "MUHAMAD KHAIRUNNAS WAFIY BIN NORIZWAN",
+  "MUHAMMAD ADAM BIN MOHD AMIRUL", "MUHAMMAD ADAM ZHARIFF BIN ZAHARUDDIN", "MUHAMMAD AL FATEH BIN SHAIFUL HUSAIRI",
+  "MUHAMMAD AMMAR ZAFRAN BIN MOHD ZAIDI", "MUHAMMAD AZIM BIN ROSNIZAM", "MUHAMMAD DANISH MIKAIL BIN MOHD YUSHARI",
+  "MUHAMMAD HARRAZ RIZQI BIN FAIRUZAZMY", "MUHAMMAD MUAYYAD BIN AHMAD FUAD", "MUHAMMAD SHAKIR HUZAIRY BIN SALIMIN",
+  "NUR AQILAH RASYIDAH BINTI RASTAM", "NUR FADZDHIA IZREEN BINTI MOHAMAD NADZREEN", "NUR FARAH MELISSA BINTI SHUHAIMI",
+  "NUR QISHA ALISA BINTI MOHAMAD SHUHAIRI", "NUR SYAFIAH AMANI BINTI MOHD ZALY SAIFUDDIN", "NUR YASHNIM SHAHIRAH BINTI MOHD YUSUF",
+  "RIESYA UMAIRAH BINTI ROZWAN", "SARAH DELISHA BINTI MOHD SALAHUDDIN", "SITI KHADIJAH BINTI HAZALAN",
+  "UMAR AMSYAR BIN FAZLI", "UTHMAN BIN MUHAMMAD MUNSIF", "WAN WAZIF RABBANI BIN MUHAMMAD SHAH REZZA",
+  "WAN ZARRA ZULAIKHA AFTHAR BINTI WAN ZIKRI AFTHAR"
+];
+
+const RPT_DATA = {
+  1: { title: "Unit 1: Saling Menyayangi", sps: ["1.1.1", "2.1.1", "3.1.1", "4.1.1", "5.1.1"] },
+  2: { title: "Unit 2: Ke Sana Ke Sini", sps: ["1.1.2", "2.1.1", "3.2.1", "4.2.1", "5.1.1"] },
+  3: { title: "Unit 2 & 3: Pertemuan", sps: ["5.1.1", "5.1.2", "1.1.3", "2.1.1", "3.2.2"] },
+  4: { title: "Unit 3: Cerita Pertemuan", sps: ["4.2.2", "5.1.2", "3.2.1", "2.1.1"] },
+  5: { title: "Unit 4: Kesihatan", sps: ["1.2.1", "2.1.2", "3.2.3"] },
+  6: { title: "Unit 4 & 5: Kebersihan", sps: ["4.3.1", "5.1.2", "1.2.2", "2.2.1", "3.2.4"] },
+  7: { title: "Unit 5 & 6: Kesejahteraan", sps: ["4.3.2", "5.1.3", "1.2.2", "2.2.1"] },
+  8: { title: "Unit 6: Bersih Selalu", sps: ["3.2.4", "4.3.3", "5.1.3"] },
+  9: { title: "Unit 7: Sentiasa Peka", sps: ["1.2.2", "2.2.1", "3.3.1", "4.4.1", "5.1.4"] },
+  10: { title: "Unit 8: Berhati-hati", sps: ["1.2.3", "2.3.1", "3.3.1", "4.4.2", "5.1.4"] },
+  11: { title: "Unit 8 & 9: Fenomena Alam", sps: ["5.1.4", "1.2.3", "2.3.1", "3.3.2", "4.1.1"] },
+  12: { title: "Unit 9 & 10: Perpaduan", sps: ["5.2.1", "3.3.1", "2.2.1", "1.2.2", "1.2.3"] },
+  13: { title: "Unit 10: Langkah Perpaduan", sps: ["2.3.1", "3.3.2", "4.2.1"] },
+  14: { title: "Unit 11: Gema Perpaduan", sps: ["4.2.1", "5.2.1", "1.3.1", "2.3.2", "3.1.1"] },
+  15: { title: "Unit 11 & 12: Semarak Perpaduan", sps: ["4.2.2", "5.2.2", "1.3.2", "2.3.2", "3.2.1"] }
+};
+
+export default function App() {
+  const [user, setUser] = useState(null);
+  const [currentWeek, setCurrentWeek] = useState(1);
+  const [records, setRecords] = useState({});
+  const [metadata, setMetadata] = useState({});
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState(null);
+  
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiResult, setAiResult] = useState(null);
+  const [showAiModal, setShowAiModal] = useState(false);
+
+  useEffect(() => {
+    const initAuth = async () => {
+      try {
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(auth);
+        }
+      } catch (err) {
+        console.error("Auth Error", err);
+      }
+    };
+    initAuth();
+    const unsubscribe = onAuthStateChanged(auth, setUser);
+    return () => unsubscribe();
+  }, []);
+
+  useEffect(() => {
+    if (!user) return;
+
+    setLoading(true);
+    const qRecords = collection(db, 'artifacts', appId, 'public', 'data', 'pbd_records');
+    const unsubscribeRecords = onSnapshot(qRecords, (snapshot) => {
+      const data = {};
+      snapshot.forEach(doc => data[doc.id] = doc.data());
+      setRecords(data);
+    });
+
+    const qMeta = collection(db, 'artifacts', appId, 'public', 'data', 'pbd_metadata');
+    const unsubscribeMeta = onSnapshot(qMeta, (snapshot) => {
+      const data = {};
+      snapshot.forEach(doc => data[doc.id] = doc.data());
+      setMetadata(data);
+      setLoading(false);
+    });
+
+    return () => {
+      unsubscribeRecords();
+      unsubscribeMeta();
+    };
+  }, [user]);
+
+  const callGemini = async (prompt, systemInstruction = "") => {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+    const payload = {
+      contents: [{ parts: [{ text: prompt }] }],
+      systemInstruction: systemInstruction ? { parts: [{ text: systemInstruction }] } : undefined
+    };
+
+    let delay = 1000;
+    for (let i = 0; i < 5; i++) {
+      try {
+        const response = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        if (response.ok) {
+          const result = await response.json();
+          return result.candidates?.[0]?.content?.parts?.[0]?.text;
+        }
+      } catch (e) {}
+      await new Promise(resolve => setTimeout(resolve, delay));
+      delay *= 2;
+    }
+    throw new Error("Gagal menghubungi AI Gemini.");
+  };
+
+  const generateStudentUlasan = async (studentName) => {
+    setAiLoading(true);
+    setShowAiModal(true);
+    const currentRpt = RPT_DATA[currentWeek];
+    const studentData = records[studentName] || {};
+    const spScores = currentRpt.sps.map(sp => {
+      const score = studentData[`pdp_w${currentWeek}_${sp.replace(/\./g, '_')}`];
+      return `SP ${sp}: TP${score || 'Belum Dinilai'}`;
+    }).join(", ");
+
+    const systemPrompt = "Anda adalah guru Bahasa Melayu sekolah rendah yang profesional di Malaysia. Tugas anda adalah menulis ulasan murid untuk pelaporan PBD.";
+    const userPrompt = `Berikan ulasan murid bernama ${studentName} untuk pengajaran minggu ini (${currentRpt.title}). Murid ini mendapat pencapaian berikut: ${spScores}. Ulasan mestilah dalam Bahasa Melayu yang sopan, membina, dan tidak terlalu panjang (2-3 ayat).`;
+
+    try {
+      const text = await callGemini(userPrompt, systemPrompt);
+      setAiResult({ type: 'ulasan', title: `✨ Ulasan Murid: ${studentName}`, content: text });
+    } catch (err) {
+      setAiResult({ type: 'error', content: "Maaf, sistem AI sedang sibuk. Sila cuba sebentar lagi." });
+    } finally {
+      setAiLoading(false);
+    }
+  };
+
+  const handleScoreChange = (studentName, sp, score) => {
+    const isAbsent = records[studentName]?.[`absent_w${currentWeek}`];
+    if (isAbsent) return;
+
+    const fieldKey = `pdp_w${currentWeek}_${sp.replace(/\./g, '_')}`;
+    const value = score === "" ? "" : parseInt(score);
+
+    setRecords(prev => ({
+      ...prev,
+      [studentName]: { ...prev[studentName], [fieldKey]: value }
+    }));
+  };
+
+  const setAllTPForSP = (sp, scoreValue) => {
+    const newRecords = { ...records };
+    const fieldKey = `pdp_w${currentWeek}_${sp.replace(/\./g, '_')}`;
+    
+    STUDENTS.forEach(name => {
+      const isAbsent = records[name]?.[`absent_w${currentWeek}`];
+      if (!isAbsent) {
+        if (!newRecords[name]) newRecords[name] = {};
+        newRecords[name][fieldKey] = scoreValue;
+      }
+    });
+    
+    setRecords(newRecords);
+    setMessage({ type: 'success', text: `Semua murid (hadir) ditetapkan ke TP ${scoreValue} bagi SP ${sp}!` });
+    setTimeout(() => setMessage(null), 3000);
+  };
+
+  const toggleAbsent = (studentName) => {
+    const currentAbsent = records[studentName]?.[`absent_w${currentWeek}`];
+    const newAbsent = !currentAbsent;
+    
+    setRecords(prev => ({
+      ...prev,
+      [studentName]: { ...prev[studentName], [`absent_w${currentWeek}`]: newAbsent }
+    }));
+  };
+
+  const handleSPDateChange = (sp, date) => {
+    const spKey = sp.replace(/\./g, '_');
+    setMetadata(prev => ({
+      ...prev,
+      [`w${currentWeek}_sp_${spKey}`]: { date: date }
+    }));
+  };
+
+  const saveData = async () => {
+    if (!user) return;
+    setSaving(true);
+    try {
+      const recordPromises = Object.entries(records).map(([name, data]) => 
+        setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'pbd_records', name), data)
+      );
+      const metaPromises = Object.entries(metadata).map(([id, data]) => 
+        setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'pbd_metadata', id), data)
+      );
+      await Promise.all([...recordPromises, ...metaPromises]);
+      setMessage({ type: 'success', text: 'Rekod & Tarikh Berjaya Disimpan!' });
+      setTimeout(() => setMessage(null), 3000);
+    } catch (err) {
+      setMessage({ type: 'error', text: 'Gagal menyimpan data.' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handlePrint = () => {
+    // Memberikan fokus semula kepada window sebelum print
+    window.focus();
+    setTimeout(() => {
+        window.print();
+    }, 200);
+  };
+
+  const weekKeys = Object.keys(RPT_DATA).map(Number).sort((a, b) => a - b);
+  const currentRpt = RPT_DATA[currentWeek] || { title: "Tiada Data", sps: [] };
+
+  if (loading) {
+    return (
+      <div className="flex flex-col items-center justify-center h-screen bg-slate-50 text-slate-600 font-sans">
+        <Loader2 className="w-10 h-10 animate-spin mb-4 text-indigo-600" />
+        <p className="font-bold tracking-tight text-lg">Menyediakan Sistem PdP PBD...</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-slate-50 text-slate-900 font-sans pb-20 selection:bg-indigo-100">
+      {/* CSS KHAS UNTUK CETAKAN - Dipertingkatkan */}
+      <style>{`
+        @media print {
+          @page { size: landscape; margin: 1cm; }
+          body { background: white !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+          .no-print { display: none !important; }
+          .print-only { display: block !important; }
+          header, footer, .nav-week, .set-semua-container, .th-toggle, .ai-btn, .no-print-btn { display: none !important; }
+          .main-container { padding: 0 !important; margin: 0 !important; width: 100% !important; max-width: 100% !important; }
+          .table-container { border: 1.5px solid #000 !important; border-radius: 0 !important; box-shadow: none !important; overflow: visible !important; width: 100% !important; }
+          table { width: 100% !important; border-collapse: collapse !important; border: 1px solid #000 !important; }
+          th { background: #f1f5f9 !important; border: 1px solid #000 !important; padding: 10px !important; color: #000 !important; font-weight: 900 !important; font-size: 10px !important; }
+          td { border: 1px solid #000 !important; padding: 8px 10px !important; font-size: 11px !important; color: #000 !important; }
+          input[type="number"] { background: transparent !important; border: none !important; font-weight: 900 !important; color: #000 !important; font-size: 14px !important; -moz-appearance: textfield; }
+          input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+          .input-th-display { background: transparent !important; border: none !important; font-weight: 900 !important; color: #ef4444 !important; }
+          .sp-header { background: #f8fafc !important; }
+          .student-avatar { display: none !important; }
+          .week-summary-card { background: #f1f5f9 !important; color: #000 !important; box-shadow: none !important; border: 2px solid #000 !important; margin-bottom: 15px !important; padding: 15px !important; }
+          .week-summary-card * { color: #000 !important; }
+          .student-name-col { min-width: 250px !important; font-weight: 800 !important; }
+        }
+      `}</style>
+
+      <header className="bg-white border-b sticky top-0 z-30 px-4 py-4 md:px-8 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-sm no-print">
+        <div className="flex items-center gap-3">
+          <div className="bg-indigo-600 p-2.5 rounded-2xl text-white shadow-lg shadow-indigo-100">
+            <FileCheck className="w-6 h-6" />
+          </div>
+          <div>
+            <h1 className="text-xl font-black text-slate-800 tracking-tight italic">E-Rekod PBD Bahasa Melayu</h1>
+            <p className="text-[10px] text-slate-400 font-black uppercase tracking-[0.3em]">SK KUBANG GAJAH, ARAU</p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button 
+            onClick={handlePrint}
+            className="flex items-center gap-2 bg-white hover:bg-slate-50 text-indigo-700 border-2 border-indigo-100 px-6 py-3 rounded-2xl font-black transition-all shadow-sm active:scale-95 group"
+          >
+            <Printer className="w-5 h-5 group-hover:animate-bounce" />
+            CETAK LAPORAN
+          </button>
+          <button 
+            onClick={saveData}
+            disabled={saving}
+            className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 text-white px-8 py-3 rounded-2xl font-black transition-all shadow-xl shadow-indigo-100 active:scale-95"
+          >
+            {saving ? <Loader2 className="w-5 h-5 animate-spin" /> : <Save className="w-5 h-5" />}
+            SIMPAN DATA
+          </button>
+        </div>
+      </header>
+
+      <main className="max-w-7xl mx-auto p-4 md:p-8 main-container">
+        {/* Pesanan Ringkas untuk Guru - No Print */}
+        <div className="mb-6 bg-blue-50 border border-blue-100 rounded-2xl p-4 flex items-start gap-3 no-print">
+          <Info className="w-5 h-5 text-blue-500 mt-0.5" />
+          <p className="text-sm text-blue-700 font-medium">
+            <strong>Tips Cetakan:</strong> Sila gunakan orientasi <strong>Landscape</strong> dalam tetingkap cetakan untuk paparan jadual yang terbaik. Pastikan 'Background Graphics' ditanda (optional).
+          </p>
+        </div>
+
+        {/* Navigasi Minggu - Hidden on Print */}
+        <div className="bg-white rounded-[2rem] p-8 shadow-sm border border-slate-200/60 mb-8 no-print">
+          <div className="flex flex-col gap-6">
+            <div className="flex items-center justify-between">
+              <h2 className="flex items-center gap-2 font-black text-slate-800 uppercase tracking-tight">
+                <Calendar className="w-5 h-5 text-indigo-500" />
+                Navigasi Minggu PdP
+              </h2>
+              <div className="flex gap-2">
+                <button 
+                  disabled={currentWeek === weekKeys[0]}
+                  onClick={() => setCurrentWeek(weekKeys[weekKeys.indexOf(currentWeek) - 1])}
+                  className="p-2.5 rounded-full hover:bg-slate-100 disabled:opacity-30 border bg-white transition-all shadow-sm"
+                >
+                  <ChevronLeft className="w-5 h-5" />
+                </button>
+                <button 
+                  disabled={currentWeek === weekKeys[weekKeys.length - 1]}
+                  onClick={() => setCurrentWeek(weekKeys[weekKeys.indexOf(currentWeek) + 1])}
+                  className="p-2.5 rounded-full hover:bg-slate-100 disabled:opacity-30 border bg-white transition-all shadow-sm"
+                >
+                  <ChevronRight className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-2 nav-week">
+              {weekKeys.map(wk => (
+                <button
+                  key={wk}
+                  onClick={() => setCurrentWeek(wk)}
+                  className={`w-11 h-11 flex items-center justify-center rounded-2xl text-xs font-black transition-all border-2 ${
+                    currentWeek === wk 
+                    ? "bg-indigo-600 text-white border-indigo-600 shadow-xl shadow-indigo-100 scale-105" 
+                    : "bg-white text-slate-400 border-slate-100 hover:border-indigo-200 hover:text-indigo-600"
+                  }`}
+                >
+                  {wk}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+        
+        {/* Ringkasan Minggu - Visible on Print as Title */}
+        <div className="p-8 bg-gradient-to-br from-indigo-600 to-indigo-800 rounded-[2.5rem] text-white shadow-xl shadow-indigo-100 mb-8 week-summary-card">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div className="flex items-center gap-5">
+              <div className="bg-white/20 p-4 rounded-2xl backdrop-blur-md no-print shadow-inner">
+                <BarChart3 className="w-8 h-8 text-white" />
+              </div>
+              <div>
+                <h3 className="font-black text-2xl tracking-tight leading-none mb-1 uppercase">REKOD PBD BAHASA MELAYU: MINGGU {currentWeek}</h3>
+                <p className="font-bold text-indigo-100 text-lg">{currentRpt.title}</p>
+                <p className="hidden print:block text-xs font-black uppercase tracking-[0.2em] mt-2 border-t border-indigo-100/30 pt-2 italic">SK KUBANG GAJAH, ARAU</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Jadual Rekod */}
+        <div className="bg-white rounded-[2.5rem] shadow-sm border border-slate-200/60 overflow-hidden table-container">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="bg-slate-50 border-b border-slate-100">
+                  <th className="p-6 text-[10px] font-black text-slate-400 uppercase tracking-widest w-16 text-center">No</th>
+                  <th className="p-6 text-[10px] font-black text-slate-400 uppercase tracking-widest min-w-[280px] student-name-col">Maklumat Murid</th>
+                  <th className="p-6 text-[10px] font-black text-red-400 uppercase tracking-widest text-center w-24 th-toggle">TH</th>
+                  <th className="p-6 text-[10px] font-black text-amber-500 uppercase tracking-widest text-center w-24 ai-btn">Ulasan AI</th>
+                  {currentRpt.sps.map(sp => (
+                    <th key={sp} className="p-0 align-top border-l border-slate-100 sp-header">
+                      <div className="flex flex-col min-w-[140px]">
+                        <div className="p-4 bg-indigo-50/50 text-center">
+                          <span className="text-[10px] font-black text-indigo-600 uppercase tracking-widest">SP {sp}</span>
+                        </div>
+                        
+                        {/* Ruangan Tarikh */}
+                        <div className="px-3 py-2 bg-white border-t border-slate-100">
+                          <div className="relative group/date">
+                            <CalendarDays className="absolute left-2 top-1/2 -translate-y-1/2 w-3 h-3 text-slate-300 no-print" />
+                            <input 
+                              type="date"
+                              value={metadata[`w${currentWeek}_sp_${sp.replace(/\./g, '_')}`]?.date || ""}
+                              onChange={(e) => handleSPDateChange(sp, e.target.value)}
+                              className="w-full pl-6 md:pl-6 pr-2 py-1.5 text-[9px] font-bold text-slate-600 border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-400 bg-slate-50/30 print:border-none print:pl-0 print:text-center print:bg-transparent"
+                            />
+                          </div>
+                        </div>
+
+                        {/* Butang Set Semua - Hidden on Print */}
+                        <div className="px-3 pb-3 bg-white border-t border-slate-50 flex flex-col gap-1.5 no-print set-semua-container">
+                           <span className="text-[8px] font-black text-slate-400 uppercase tracking-widest text-center mt-2">Pilih Pukal:</span>
+                           <div className="flex justify-center gap-1">
+                              {[1,2,3,4,5,6].map(val => (
+                                <button
+                                  key={val}
+                                  onClick={() => setAllTPForSP(sp, val)}
+                                  className="w-5 h-5 flex items-center justify-center rounded-md bg-slate-50 border border-slate-200 text-[9px] font-black text-slate-500 hover:bg-indigo-600 hover:text-white transition-all active:scale-90 shadow-sm"
+                                >
+                                  {val}
+                                </button>
+                              ))}
+                           </div>
+                        </div>
+                      </div>
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {STUDENTS.map((name, idx) => {
+                  const isAbsent = records[name]?.[`absent_w${currentWeek}`];
+                  return (
+                    <tr key={name} className={`transition-colors ${isAbsent ? "bg-red-50/40" : "hover:bg-slate-50/30"}`}>
+                      <td className="p-6 text-sm text-slate-300 text-center font-black">{idx + 1}</td>
+                      <td className="p-6">
+                        <div className="flex items-center gap-4">
+                          <div className={`w-10 h-10 rounded-2xl flex items-center justify-center text-[10px] font-black transition-all border-2 student-avatar shadow-sm ${
+                            isAbsent 
+                            ? "bg-red-100 text-red-500 border-red-200" 
+                            : "bg-white text-indigo-600 border-indigo-100 group-hover:bg-indigo-600 group-hover:text-white"
+                          }`}>
+                            {name.split(' ').filter(n => n.length > 2).map(n => n[0]).slice(0,2).join('')}
+                          </div>
+                          <span className={`text-sm font-bold tracking-tight ${isAbsent ? "text-red-500 italic font-black" : "text-slate-700"}`}>
+                            {name} {isAbsent && <span className="hidden print:inline-block ml-2 text-red-600">(TH)</span>}
+                          </span>
+                        </div>
+                      </td>
+                      {/* TH Toggle - Hidden on Print */}
+                      <td className="p-6 text-center th-toggle">
+                        <label className="relative inline-flex items-center cursor-pointer">
+                          <input 
+                            type="checkbox" 
+                            className="sr-only peer"
+                            checked={!!isAbsent}
+                            onChange={() => toggleAbsent(name)}
+                          />
+                          <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-red-500 shadow-inner"></div>
+                        </label>
+                      </td>
+                      {/* AI Btn - Hidden on Print */}
+                      <td className="p-6 text-center ai-btn">
+                        <button 
+                          onClick={() => generateStudentUlasan(name)}
+                          disabled={isAbsent}
+                          className={`p-2.5 rounded-xl border-2 transition-all shadow-sm ${
+                            isAbsent 
+                            ? "opacity-20 bg-slate-100 border-slate-200 text-slate-400" 
+                            : "bg-amber-50 border-amber-200 text-amber-500 hover:bg-amber-100 active:scale-90"
+                          }`}
+                          title="Generate AI Comment"
+                        >
+                          <Sparkles className="w-5 h-5" />
+                        </button>
+                      </td>
+                      {currentRpt.sps.map(sp => {
+                        const fieldKey = `pdp_w${currentWeek}_${sp.replace(/\./g, '_')}`;
+                        const val = records[name]?.[fieldKey];
+                        return (
+                          <td key={sp} className="p-4 border-l border-slate-50 text-center">
+                            {isAbsent ? (
+                              <div className="w-full h-12 flex items-center justify-center text-red-500 font-black text-xs uppercase input-th-display">
+                                TH
+                              </div>
+                            ) : (
+                              <input 
+                                type="number" 
+                                min="1" 
+                                max="6"
+                                value={val || ""}
+                                onChange={(e) => handleScoreChange(name, sp, e.target.value)}
+                                placeholder="-"
+                                className={`w-full h-12 text-center rounded-2xl border-2 font-black text-xl transition-all focus:outline-none focus:ring-4 focus:ring-indigo-100 ${
+                                  val 
+                                  ? "bg-indigo-600 border-indigo-600 text-white shadow-lg shadow-indigo-200/50 print:bg-transparent print:border-none print:text-black print:shadow-none" 
+                                  : "bg-slate-50 border-transparent text-slate-300 hover:border-slate-200 print:text-transparent"
+                                }`}
+                              />
+                            )}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        {/* Petunjuk - Hidden on Print */}
+        <div className="mt-12 flex flex-wrap gap-4 no-print">
+          <div className="bg-red-50 px-6 py-4 rounded-3xl border border-red-100 flex items-center gap-3 shadow-sm">
+            <div className="w-3 h-3 rounded-full bg-red-500 animate-pulse"></div>
+            <span className="text-xs font-black text-red-600 uppercase tracking-widest">TIDAK HADIR (TH)</span>
+          </div>
+          {[1,2,3,4,5,6].map(num => (
+            <div key={num} className="bg-white px-6 py-4 rounded-3xl border border-slate-100 flex items-center gap-3 shadow-sm">
+              <span className="text-xs font-black text-indigo-600 bg-indigo-50 w-7 h-7 flex items-center justify-center rounded-lg">TP {num}</span>
+              <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">
+                {num === 1 ? "Sangat Terhad" : num === 6 ? "Cemerlang" : `Tahap ${num}`}
+              </span>
+            </div>
+          ))}
+        </div>
+      </main>
+
+      {/* AI Modal - Hidden on Print */}
+      {showAiModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 no-print backdrop-blur-md">
+          <div className="absolute inset-0 bg-slate-900/40" onClick={() => setShowAiModal(false)}></div>
+          <div className="relative bg-white w-full max-w-lg rounded-[3rem] shadow-2xl overflow-hidden animate-in zoom-in fade-in duration-300 border border-indigo-100">
+            <div className="p-10 text-center">
+              <div className="flex items-center justify-center mb-6">
+                <div className="bg-amber-100 p-4 rounded-3xl text-amber-600 shadow-inner">
+                  <MessageSquareText className="w-10 h-10" />
+                </div>
+              </div>
+              
+              <h3 className="font-black text-2xl text-slate-800 tracking-tight mb-2 italic">
+                {aiResult?.title || "Sistem AI Gemini"}
+              </h3>
+              
+              <div className="min-h-[180px] flex flex-col items-center justify-center mt-6">
+                {aiLoading ? (
+                  <div className="flex flex-col items-center gap-4">
+                    <Loader2 className="w-12 h-12 animate-spin text-indigo-600" />
+                    <p className="text-slate-500 font-black animate-pulse uppercase text-xs tracking-widest">Menyusun Ulasan Profesional...</p>
+                  </div>
+                ) : (
+                  <div className="bg-slate-50 p-8 rounded-[2rem] border border-slate-100 text-slate-700 leading-relaxed font-bold italic shadow-inner">
+                    "{aiResult?.content}"
+                  </div>
+                )}
+                
+                {!aiLoading && (
+                  <button 
+                    onClick={() => setShowAiModal(false)}
+                    className="mt-10 w-full bg-slate-900 hover:bg-black text-white py-5 rounded-2xl font-black transition-all shadow-xl active:scale-95"
+                  >
+                    KEMBALI KE REKOD
+                  </button>
+                )}
+              </div>
+            </div>
+            <button onClick={() => setShowAiModal(false)} className="absolute top-6 right-6 p-2 hover:bg-slate-100 rounded-full transition-colors">
+              <X className="w-6 h-6 text-slate-300" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {message && (
+        <div className={`fixed bottom-10 left-1/2 -translate-x-1/2 px-10 py-5 rounded-[2.5rem] shadow-2xl flex items-center gap-4 animate-in fade-in zoom-in duration-300 z-50 no-print border ${
+          message.type === 'success' ? 'bg-indigo-950 text-white border-indigo-500/30' : 'bg-red-600 text-white border-red-400'
+        }`}>
+          <div className="bg-indigo-500 p-2 rounded-xl">
+            {message.type === 'success' ? <CheckCircle2 className="w-5 h-5 text-white" /> : <AlertCircle className="w-5 h-5" />}
+          </div>
+          <span className="font-black text-sm uppercase tracking-widest">{message.text}</span>
+        </div>
+      )}
+    </div>
+  );
+}
